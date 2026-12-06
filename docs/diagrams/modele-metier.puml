@@ -1,49 +1,75 @@
 @startuml
-title Jeu de dés - Modèle métier
-
+!pragma layout smetana
 skinparam classAttributeIconSize 0
 hide empty members
 
-enum StatutPartie {
-  EN_ATTENTE
-  EN_COURS
-  TERMINEE
+package "service-parties (8081)" <<Rectangle>> {
+
+  package "domaine" {
+    enum StatutPartie {
+      EN_ATTENTE
+      EN_COURS
+      TERMINEE
+    }
+
+    class Joueur <<Entity>> {
+      - id : Long
+      - pseudo : String
+    }
+
+    class Partie <<Entity>> {
+      - id : Long
+      - nom : String
+      - statut : StatutPartie
+      - dateCreation : LocalDateTime
+      + ajouterJoueur(j : Joueur) : void
+      + demarrer() : void
+      + terminer() : void
+      + enregistrerLancer(l : Lancer) : void
+    }
+
+    class Lancer <<Entity>> {
+      - id : Long
+      - formule : String
+      - resultats : List<Integer>
+      - total : int
+      - date : LocalDateTime
+    }
+  }
+
+  package "service" {
+    class PartieService <<Service>> {
+      + lancer(partieId, joueurId, formule) : Lancer
+    }
+  }
+
+  package "client" {
+    interface DiceRollClient <<HttpExchange>> {
+      + lancer(formule : String) : ResultatLancerDto
+    }
+  }
+
+  Partie "0..*" -- "1..*" Joueur
+  Partie "1" *-- "0..*" Lancer
+  Joueur "1" -- "0..*" Lancer
+  Partie --> StatutPartie
+
+  PartieService ..> Partie
+  PartieService ..> DiceRollClient
 }
 
-class Joueur {
-  - id : Long
-  - pseudo : String
-  - dateInscription : LocalDate
+package "api_dice_roll (8080)" <<Rectangle>> {
+  class DiceController <<RestController>> {
+    + lancer(formule : String) : ResultatLancerDto
+  }
+  class ResultatLancerDto <<DTO>> {
+    - formule : String
+    - resultats : List<Integer>
+    - total : int
+  }
+  DiceController ..> ResultatLancerDto
 }
 
-class Partie {
-  - id : Long
-  - nom : String
-  - statut : StatutPartie
-  - dateCreation : LocalDateTime
-  + ajouterJoueur(j : Joueur) : void
-  + demarrer() : void
-  + terminer() : void
-}
-
-class Lancer {
-  - id : Long
-  - formule : String
-  - resultats : List<Integer>
-  - modificateur : int
-  - total : int
-  - date : LocalDateTime
-}
-
-Partie "0..*" -- "1..*" Joueur : participe >
-Partie "1" *-- "0..*" Lancer : contient >
-Joueur "1" -- "0..*" Lancer : effectue >
-Partie --> StatutPartie
-
-note right of Lancer
-  formule : "2d6+3"
-  resultats : [4, 2]
-  total : 9
-end note
+DiceRollClient ..> DiceController : HTTP GET /api/des
 
 @enduml
