@@ -1,0 +1,178 @@
+@startuml
+!pragma layout smetana
+skinparam classAttributeIconSize 0
+hide empty members
+allowmixing
+
+title dice_database - architecture
+
+package "com.github.florent_noel.dice_database" <<Rectangle>> {
+
+  package "controller" {
+    class PartieController <<RestController>> {
+      + creerJoueur(request : CreerJoueurRequest) : JoueurDto
+      + creerPartie(request : CreerPartieRequest) : PartieDto
+      + ajouterJoueur(request : AjouterJoueurRequest) : PartieDto
+      + creerLancer(request : CreerLancerRequest) : LancerDto
+    }
+    note right of PartieController
+      POST /joueurs
+      POST /parties
+      POST /parties/joueurs
+      POST /lancers
+    end note
+
+    class GlobalExceptionHandler <<RestControllerAdvice>> {
+      + handleNotFound(e : PartieServiceException) : ProblemDetail
+      + handleConflict(e : IllegalStateException) : ProblemDetail
+    }
+    note right of GlobalExceptionHandler
+      PartieServiceException -> 404
+      IllegalStateException  -> 409
+    end note
+  }
+
+  package "dto" {
+    class CreerJoueurRequest <<record>> {
+      pseudo : String
+    }
+    class CreerPartieRequest <<record>> {
+      nom : String
+    }
+    class AjouterJoueurRequest <<record>> {
+      partieId : Long
+      joueurId : Long
+    }
+    class CreerLancerRequest <<record>> {
+      formule : String
+      resultats : List<Integer>
+      joueurId : Long
+      partieId : Long
+    }
+
+    class JoueurDto <<record>> {
+      id : Long
+      pseudo : String
+      + {static} from(j : Joueur) : JoueurDto
+    }
+    class LancerDto <<record>> {
+      id : Long
+      formule : String
+      resultats : List<Integer>
+      total : Integer
+      localDateTime : LocalDateTime
+      joueurId : Long
+      joueurPseudo : String
+      partieId : Long
+      + {static} from(l : Lancer) : LancerDto
+    }
+    class PartieDto <<record>> {
+      id : Long
+      nom : String
+      statutPartie : StatutPartie
+      localDateTime : LocalDateTime
+      joueurs : List<JoueurDto>
+      lancers : List<LancerDto>
+      + {static} from(p : Partie) : PartieDto
+    }
+    PartieDto *-- "0..*" JoueurDto
+    PartieDto *-- "0..*" LancerDto
+  }
+
+  package "service" {
+    class PartieService <<Service>> {
+      + creerJoueur(pseudo : String) : Joueur
+      + creerPartie(nom : String) : Partie
+      + addJoueur(joueurId : Long, partieId : Long) : Partie
+      + creerLance(formule : String, resultats : List<Integer>, joueurId : Long, partieId : Long) : Lancer
+    }
+
+    package "Exception" {
+      class PartieServiceException <<RuntimeException>>
+    }
+    PartieService ..> PartieServiceException : <<throws>>
+  }
+
+  package "domaine" {
+    package "entity" {
+      enum StatutPartie {
+        EN_ATTENTE
+        EN_COURS
+        TERMINEE
+        PAUSE
+      }
+
+      class Joueur <<Entity>> {
+        - id : Long
+        - pseudo : String
+        - parties : Set<Partie>
+      }
+
+      class Partie <<Entity>> {
+        - id : Long
+        - nom : String
+        - statutPartie : StatutPartie
+        - localDateTime : LocalDateTime
+        - joueurs : Set<Joueur>
+        - lancers : List<Lancer>
+        + ajouterJoueur(j : Joueur) : void
+        + demarrer() : void
+        + terminer() : void
+      }
+
+      class Lancer <<Entity>> {
+        - id : Long
+        - formule : String
+        - resultats : List<Integer>
+        - total : Integer
+        - localDateTime : LocalDateTime
+        - joueur : Joueur
+        - partie : Partie
+        + calculTotal(resultats : List<Integer>) : Integer
+      }
+
+      Partie "0..*" -- "0..*" Joueur : partie_joueur
+      Partie "1" -- "0..*" Lancer
+      Joueur "1" -- "0..*" Lancer
+      Partie --> StatutPartie
+    }
+
+    package "repository" {
+      interface JoueurRepository <<Repository>>
+      interface PartieRepository <<Repository>>
+      interface LancerRepository <<Repository>>
+      note bottom of PartieRepository
+        extends JpaRepository<Entity, Long>
+      end note
+    }
+    JoueurRepository ..> Joueur
+    PartieRepository ..> Partie
+    LancerRepository ..> Lancer
+  }
+
+  ' Dependances entre couches
+  PartieController --> PartieService
+  PartieController ..> CreerJoueurRequest
+  PartieController ..> CreerPartieRequest
+  PartieController ..> AjouterJoueurRequest
+  PartieController ..> CreerLancerRequest
+  PartieController ..> JoueurDto
+  PartieController ..> PartieDto
+  PartieController ..> LancerDto
+  GlobalExceptionHandler ..> PartieServiceException
+
+  PartieService --> JoueurRepository
+  PartieService --> PartieRepository
+  PartieService --> LancerRepository
+
+  JoueurDto ..> Joueur : from
+  PartieDto ..> Partie : from
+  LancerDto ..> Lancer : from
+}
+
+database "H2 (mem:testdb)" as H2
+JoueurRepository ..> H2
+PartieRepository ..> H2
+LancerRepository ..> H2
+
+@enduml
