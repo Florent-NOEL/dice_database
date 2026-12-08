@@ -5,6 +5,7 @@ hide empty members
 
 package "service-parties (8081)" <<Rectangle>> {
 
+
   package "domaine" {
     enum StatutPartie {
       EN_ATTENTE
@@ -27,6 +28,14 @@ package "service-parties (8081)" <<Rectangle>> {
       + terminer() : void
       + enregistrerLancer(l : Lancer) : void
     }
+    package "repository" {
+        interface PartieRepository <<Repository>>
+        interface JoueurRepository <<Repository>>
+      }
+  PartieService ..> PartieRepository
+    PartieService ..> JoueurRepository
+    PartieRepository ..> Partie
+    JoueurRepository ..> Joueur
 
     class Lancer <<Entity>> {
       - id : Long
@@ -40,6 +49,9 @@ package "service-parties (8081)" <<Rectangle>> {
   package "service" {
     class PartieService <<Service>> {
       + lancer(partieId, joueurId, formule) : Lancer
+      + creerPartie(nom) : Partie
+      + creerJoueur(pseudo) : Joueur
+      + recupererPartieById(id) : PartieDto
     }
   }
 
